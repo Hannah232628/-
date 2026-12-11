@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>中学英語 確認テスト自動作成システム（A4裏表印刷対応）</title>
+<style>
+  :root {
+    --primary: #1e40af;
+    --primary-hover: #1d4ed8;
+    --bg-ui: #f1f5f9;
+    --border-print: #222222;
+    --ans-red: #dc2626;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: "Yu Mincho", "Hiragino Mincho ProN", "MS PMincho", serif;
+    background-color: var(--bg-ui);
+    color: #111;
+  }
+
+  /* ===== 操作パネル（印刷時は非表示） ===== */
+  .control-panel {
+    font-family: "Meiryo", "Hiragino Kaku Gothic ProN", sans-serif;
+    background: #ffffff;
+    border-bottom: 2px solid #cbd5e1;
+    padding: 16px 24px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+  }
+
+  .panel-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .panel-title {
+    font-size: 18px;
+    font-weight: bold;
+    color: var(--primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .controls-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .control-group label {
+    font-size: 12px;
+    font-weight: bold;
+    color: #475569;
+  }
+
+  select, input[type="text"] {
+    padding: 7px 10px;
+    border: 1px solid #94a3b8;
+    border-radius: 6px;
+    font-size: 14px;
+    background: #fff;
+  }
+
+  .btn {
+    padding: 8px 14px;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: 0.15s;
+  }
+
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-secondary { background: #e2e8f0; color: #1e293b; }
+  .btn-secondary:hover { background: #cbd5e1; }
+  .btn-danger { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+  .btn-danger.active { background: #dc2626; color: #fff; border-color: #dc2626; }
+  .btn-print { background: #059669; color: #fff; font-size: 15px; padding: 8px 18px; }
+  .btn-print:hover { background: #047857; }
+
+  .custom-drawer {
+    display: none;
+    margin-top: 12px;
+    padding: 12px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+  }
+  .custom-drawer.open { display: block; }
+  .custom-drawer textarea {
+    width: 100%;
+    height: 70px;
+    font-size: 13px;
+    padding: 6px;
+    border: 1px solid #94a3b8;
+    border-radius: 4px;
+    margin-top: 4px;
+  }
+
+  /* ===== A4用紙プレビュー領域 ===== */
+  .preview-container {
+    padding: 24px 0 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .a4-page {
+    width: 210mm;
+    height: 296mm; /* A4ジャスト収まり用 */
+    background: #ffffff;
+    padding: 11mm 13mm;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  /* ===== テスト用紙内部デザイン（添付プリント準拠） ===== */
+  .test-header {
+    margin-bottom: 6px;
+  }
+
+  .test-title {
+    font-size: 20px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    margin: 0 0 6px 0;
+    font-family: "Meiryo", "Yu Gothic", sans-serif;
+  }
+
+  .answer-badge {
+    display: none;
+    color: var(--ans-red);
+    border: 2px solid var(--ans-red);
+    padding: 1px 8px;
+    font-size: 14px;
+    margin-left: 12px;
+    border-radius: 4px;
+  }
+  body.show-answers .answer-badge {
+    display: inline-block;
+  }
+
+  .info-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+
+  .info-table td {
+    border: 1.5px solid var(--border-print);
+    padding: 4px 8px;
+    height: 26px;
+  }
+
+  .section-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin: 6px 0 5px 0;
+    font-family: "Meiryo", "Yu Gothic", sans-serif;
+  }
+
+  .section-num {
+    font-size: 15px;
+    font-weight: bold;
+  }
+
+  .section-inst {
+    font-size: 12px;
+  }
+
+  /* 第1問 単語テーブル */
+  .vocab-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 8px;
+    table-layout: fixed;
+  }
+
+  .vocab-table td {
+    border: 1.2px solid var(--border-print);
+    padding: 3px 6px;
+    height: 36px;
+    vertical-align: middle;
+  }
+
+  .vocab-jp-cell {
+    width: 18%;
+    font-size: 11px;
+    line-height: 1.25;
+    background-color: #fafafa;
+  }
+
+  .vocab-pos {
+    display: block;
+    font-size: 10px;
+    color: #333;
+  }
+
+  .vocab-ans-cell {
+    width: 32%;
+    text-align: center;
+    font-family: "Times New Roman", serif;
+    font-size: 16px;
+    letter-spacing: 1px;
+    position: relative;
+  }
+
+  .vocab-hint {
+    color: #222;
+  }
+
+  .vocab-answer-text {
+    display: none;
+    color: var(--ans-red);
+    font-weight: bold;
+    font-size: 17px;
+    letter-spacing: 0.5px;
+  }
+
+  body.show-answers .vocab-hint {
+    display: none;
+  }
+  body.show-answers .vocab-answer-text {
+    display: inline;
+  }
+
+  /* 第2問 文法問題 */
+  .grammar-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .grammar-item {
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+
+  .grammar-jp {
+    margin-bottom: 1px;
+  }
+
+  .grammar-tag {
+    font-size: 11px;
+    font-weight: bold;
+    margin-left: 4px;
+  }
+
+  .grammar-en {
+    font-family: "Times New Roman", serif;
+    font-size: 14.5px;
+    padding-left: 14px;
+    margin-bottom: 2px;
+  }
+
+  .grammar-choices-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-left: 14px;
+    font-family: "Times New Roman", "Yu Mincho", serif;
+    font-size: 13.5px;
+  }
+
+  .choices-wrap {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .answer-bracket {
+    font-family: "Yu Mincho", serif;
+    font-size: 14px;
+    min-width: 72px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .ans-red {
+    display: none;
+    color: var(--ans-red);
+    font-weight: bold;
+  }
+  body.show-answers .ans-red {
+    display: inline;
+  }
+
+  /* 第3問 長文読解 */
+  .reading-box {
+    border: 1.3px solid var(--border-print);
+    padding: 8px 11px;
+    margin: 4px 0 8px 0;
+    font-family: "Times New Roman", serif;
+    font-size: 13.5px;
+    line-height: 1.48;
+    text-align: justify;
+    background: #fff;
+  }
+
+  .reading-box p {
+    margin: 0 0 5px 0;
+    text-indent: 1em;
+  }
+  .reading-box p:last-child {
+    margin-bottom: 0;
+  }
+
+  .reading-questions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .rq-block {
+    margin-bottom: 2px;
+  }
+
+  .rq-title {
+    font-weight: bold;
+    margin-bottom: 2px;
+  }
+
+  .rq-sub {
+    padding-left: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2px;
+  }
+
+  .rq-choices-line {
+    padding-left: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .rq-choices {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .page-footer {
+    text-align: right;
+    font-size: 10px;
+    color: #666;
+    font-family: sans-serif;
+  }
+
+  /* ===== 印刷専用CSS（A4両面ジャスト出力） ===== */
+  @media print {
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+    body {
+      background: #fff;
+      margin: 0;
+      padding: 0;
+    }
+    .control-panel {
+      display: none !important;
+    }
+    .preview-container {
+      padding: 0;
+      gap: 0;
+      display: block;
+    }
+    .a4-page {
+      width: 210mm;
+      height: 296.5mm;
+      margin: 0;
+      box-shadow: none;
+      page-break-after: always;
+      break-after: page;
+    }
+    .a4-page:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+    .vocab-jp-cell {
+      background-color: #f5f5f5 !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- 教師用コントロールパネル（印刷時には消えます） -->
+<div class="control-panel">
+  <div class="panel-header">
+    <div class="panel-title">
+      📝 中学英語 確認テスト自動生成ツール（A4裏表1枚印刷・鹿児島県入試基礎対応）
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-secondary" onclick="toggleCustomDrawer()">＋ 独自単語を追加</button>
+      <button class="btn btn-danger" id="btnToggleAns" onclick="toggleAnswers()">🔴 解答表示：OFF</button>
+      <button class="btn btn-print" onclick="window.print()">🖨️ A4裏表で印刷 / PDF保存</button>
+    </div>
+  </div>
+
+  <div class="controls-grid">
+    <div class="control-group">
+      <label>① 学年を選択</label>
+      <select id="gradeSelect" onchange="onGradeChange()">
+        <option value="1">中学1年</option>
+        <option value="2" selected>中学2年</option>
+        <option value="3">中学3年</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label>② 到達ユニット（この単元までの既習範囲から出題）</label>
+      <select id="unitSelect" onchange="generateTest()"></select>
+    </div>
+
+    <div class="control-group">
+      <label>③ 出題モード</label>
+      <select id="scopeMode" onchange="generateTest()">
+        <option value="cumulative">選択ユニットまでの累積復習（未習は絶対除外）</option>
+        <option value="focused">選択ユニット中心＋既習基礎ミックス</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label>④ 単語の頭文字ヒント</label>
+      <select id="hintMode" onchange="renderTest()">
+        <option value="on" selected>あり（例: s _ _ _ _ d ）</option>
+        <option value="first">頭文字のみ（例: s ＿＿＿＿ ）</option>
+        <option value="off">なし（空欄のみ）</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label>⑤ プリントタイトル（編集可）</label>
+      <input type="text" id="customTitle" value="" placeholder="自動タイトル" oninput="updateTitle()" style="width:210px;">
+    </div>
+
+    <button class="btn btn-primary" onclick="generateTest()">🎲 問題をシャッフル再生成</button>
+  </div>
+
+  <!-- 独自単語追加ドロワー -->
+  <div class="custom-drawer" id="customDrawer">
+    <div style="font-size:12px; font-weight:bold; color:#334155;">
+      教科書固有の単語を追加できます（1行に1語：「英単語, 日本語意味, 品詞」の形式で入力・Excelからのコピペも可）
+    </div>
+    <textarea id="customVocabInput" placeholder="例：&#10;festival, 祭り, 名詞&#10;traditional, 伝統的な, 形容詞"></textarea>
+    <div style="margin-top:6px; display:flex; gap:8px; align-items:center;">
+      <button class="btn btn-primary" onclick="saveCustomVocab()">この単語をリストに反映して再生成</button>
+      <span id="customStatus" style="font-size:12px; color:#059669;"></span>
+    </div>
+  </div>
+</div>
+
+<!-- A4裏表プレビュー領域 -->
+<div class="preview-container">
+
+  <!-- ===== 表面（1ページ目）：ヘッダー ＋ 第1問 単語10問 ＋ 第2問 文法(1)〜(6) ===== -->
+  <div class="a4-page" id="pageFront">
+    <div>
+      <div class="test-header">
+        <div class="test-title">
+          <span id="printTitle">中学２年 英語 確認テスト</span>
+          <span class="answer-badge">解答・解説</span>
+        </div>
+        <table class="info-table">
+          <tr>
+            <td style="width:28%;">実施日：</td>
+            <td style="width:18%;">Class</td>
+            <td style="width:16%;">No.</td>
+            <td style="width:38%;">name：</td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- 第1問 基本単語チェック -->
+      <div class="section-heading">
+        <span class="section-num">第１問 基本単語チェック</span>
+        <span class="section-inst">次の日本語の意味に合うように、正しい英単語を書きなさい。</span>
+      </div>
+      <table class="vocab-table" id="vocabTable"></table>
+
+      <!-- 第2問 基本文法 (1)〜(6) -->
+      <div class="section-heading" style="margin-top:8px;">
+        <span class="section-num">第２問 基本文法</span>
+        <span class="section-inst">( ) 内に入る最も適切な語(句)をア〜エから選び、記号で答えなさい。</span>
+      </div>
+      <div class="grammar-list" id="grammarFront"></div>
+    </div>
+
+    <div class="page-footer">表面（1 / 2）</div>
+  </div>
+
+  <!-- ===== 裏面（2ページ目）：第2問 文法(7)〜(10) ＋ 第3問 長文読解(Q1〜Q4) ===== -->
+  <div class="a4-page" id="pageBack">
+    <div>
+      <!-- 第2問 基本文法 (7)〜(10) -->
+      <div class="grammar-list" id="grammarBack"></div>
+
+      <!-- 第3問 長文読解 -->
+      <div class="section-heading" style="margin-top:10px;">
+        <span class="section-num">第３問 長文読解</span>
+        <span class="section-inst" id="readingInst">次の英文を読み、あとの問い（Q1〜Q4）に答えなさい。</span>
+      </div>
+
+      <div class="reading-box" id="readingPassage"></div>
+      <div class="reading-questions" id="readingQuestions"></div>
+    </div>
+
+    <div class="page-footer">裏面（2 / 2）</div>
+  </div>
+
+</div>
+
+<script>
+// ============================================================================
+// 学年・ユニット定義（g: 学年 1〜3, u: ユニット番号 1〜8）
+// 選択した (g, u) 以下のデータのみを抽出することで未習範囲の混入を100%防止します。
+// ============================================================================
+const UNITS = {
+  1: [
+    { u: 1, name: "Unit 1：be動詞・一般動詞の基本" },
+    { u: 2, name: "Unit 2：名詞の複数形・疑問詞 (What / Who / How)" },
+    { u: 3, name: "Unit 3：三単現のs (does / doesn't)" },
+    { u: 4, name: "Unit 4：疑問詞 (Where / When / Which)・時刻・曜日" },
+    { u: 5, name: "Unit 5：命令文・助動詞 can" },
+    { u: 6, name: "Unit 6：現在進行形 (be動詞 + -ing)" },
+    { u: 7, name: "Unit 7：一般動詞の過去形（規則・不規則）" },
+    { u: 8, name: "Unit 8：be動詞の過去形 (was / were)・中1総復習" }
+  ],
+  2: [
+    { u: 1, name: "Unit 1：未来表現 (be going to / will)" },
+    { u: 2, name: "Unit 2：助動詞 (must / have to / should / may)" },
+    { u: 3, name: "Unit 3：接続詞 (when / if / because / that)" },
+    { u: 4, name: "Unit 4：不定詞（名詞的・副詞的・形容詞的用法）" },
+    { u: 5, name: "Unit 5：動名詞 (-ing)・目的語を2つとる動詞" },
+    { u: 6, name: "Unit 6：比較（比較級・最上級・as ～ as）" },
+    { u: 7, name: "Unit 7：受け身（受動態：be動詞 + 過去分詞）" },
+    { u: 8, name: "Unit 8：中2総復習（鹿児島県入試基礎レベル）" }
+  ],
+  3: [
+    { u: 1, name: "Unit 1：現在完了形（継続・経験・完了）" },
+    { u: 2, name: "Unit 2：不定詞の応用 (It is ... for ～ to / tell 人 to / how to)" },
+    { u: 3, name: "Unit 3：分詞の後置修飾（現在分詞・過去分詞）" },
+    { u: 4, name: "Unit 4：関係代名詞（who / which / that）" },
+    { u: 5, name: "Unit 5：間接疑問文・付加疑問文" },
+    { u: 6, name: "Unit 6：仮定法 (If I were ... / I wish ...)" },
+    { u: 7, name: "Unit 7：中学3年間総復習（鹿児島県高校入試 基礎完成）" }
+  ]
+};
+
+// ============================================================================
+// 単語データベース（g: 学年, u: 導入ユニット, en: 英単語, jp: 日本語訳, pos: 品詞）
+// ============================================================================
+const VOCAB_DB = [
+  // 中1 Unit 1-2
+  { g:1, u:1, en:"friend", jp:"友達", pos:"名詞" },
+  { g:1, u:1, en:"student", jp:"生徒", pos:"名詞" },
+  { g:1, u:1, en:"teacher", jp:"先生", pos:"名詞" },
+  { g:1, u:1, en:"school", jp:"学校", pos:"名詞" },
+  { g:1, u:1, en:"study", jp:"勉強する", pos:"動詞" },
+  { g:1, u:1, en:"play", jp:"(スポーツ・楽器を)する", pos:"動詞" },
+  { g:1, u:1, en:"like", jp:"好む・好きである", pos:"動詞" },
+  { g:1, u:1, en:"speak", jp:"(言語を)話す", pos:"動詞" },
+  { g:1, u:1, en:"music", jp:"音楽", pos:"名詞" },
+  { g:1, u:1, en:"every", jp:"毎〜", pos:"形容詞" },
+  { g:1, u:2, en:"many", jp:"たくさんの", pos:"形容詞" },
+  { g:1, u:2, en:"animal", jp:"動物", pos:"名詞" },
+  { g:1, u:2, en:"library", jp:"図書館", pos:"名詞" },
+  { g:1, u:2, en:"breakfast", jp:"朝食", pos:"名詞" },
+  // 中1 Unit 3-4
+  { g:1, u:3, en:"live", jp:"住む", pos:"動詞" },
+  { g:1, u:3, en:"have", jp:"持っている・食べる", pos:"動詞" },
+  { g:1, u:3, en:"watch", jp:"(テレビなどを)見る", pos:"動詞" },
+  { g:1, u:3, en:"teach", jp:"教える", pos:"動詞" },
+  { g:1, u:3, en:"sister", jp:"姉・妹", pos:"名詞" },
+  { g:1, u:4, en:"season", jp:"季節", pos:"名詞" },
+  { g:1, u:4, en:"summer", jp:"夏", pos:"名詞" },
+  { g:1, u:4, en:"winter", jp:"冬", pos:"名詞" },
+  { g:1, u:4, en:"Wednesday", jp:"水曜日", pos:"名詞" },
+  { g:1, u:4, en:"birthday", jp:"誕生日", pos:"名詞" },
+  { g:1, u:4, en:"morning", jp:"朝・午前", pos:"名詞" },
+  // 中1 Unit 5-6
+  { g:1, u:5, en:"help", jp:"手伝う・助ける", pos:"動詞" },
+  { g:1, u:5, en:"listen", jp:"(注意して)聞く", pos:"動詞" },
+  { g:1, u:5, en:"read", jp:"読む", pos:"動詞" },
+  { g:1, u:5, en:"write", jp:"書く", pos:"動詞" },
+  { g:1, u:5, en:"swim", jp:"泳ぐ", pos:"動詞" },
+  { g:1, u:6, en:"picture", jp:"絵・写真", pos:"名詞" },
+  { g:1, u:6, en:"dinner", jp:"夕食", pos:"名詞" },
+  { g:1, u:6, en:"clean", jp:"掃除する・きれいな", pos:"動詞/形" },
+  { g:1, u:6, en:"station", jp:"駅", pos:"名詞" },
+  // 中1 Unit 7-8
+  { g:1, u:7, en:"yesterday", jp:"昨日", pos:"副詞" },
+  { g:1, u:7, en:"enjoy", jp:"楽しむ", pos:"動詞" },
+  { g:1, u:7, en:"visit", jp:"訪れる", pos:"動詞" },
+  { g:1, u:7, en:"went", jp:"行った(goの過去形)", pos:"動詞" },
+  { g:1, u:7, en:"saw", jp:"見た(seeの過去形)", pos:"動詞" },
+  { g:1, u:7, en:"ate", jp:"食べた(eatの過去形)", pos:"動詞" },
+  { g:1, u:8, en:"busy", jp:"忙しい", pos:"形容詞" },
+  { g:1, u:8, en:"excited", jp:"興奮した・わくわくした", pos:"形容詞" },
+  { g:1, u:8, en:"famous", jp:"有名な", pos:"形容詞" },
+  { g:1, u:8, en:"hospital", jp:"病院", pos:"名詞" },
+
+  // 中2 Unit 1-3
+  { g:2, u:1, en:"tomorrow", jp:"明日", pos:"副詞" },
+  { g:2, u:1, en:"future", jp:"将来・未来", pos:"名詞" },
+  { g:2, u:1, en:"vacation", jp:"休暇・休み", pos:"名詞" },
+  { g:2, u:1, en:"travel", jp:"旅行する", pos:"動詞" },
+  { g:2, u:1, en:"cloudy", jp:"くもりの", pos:"形容詞" },
+  { g:2, u:2, en:"should", jp:"すべき", pos:"助動詞" },
+  { g:2, u:2, en:"must", jp:"〜しなければならない", pos:"助動詞" },
+  { g:2, u:2, en:"use", jp:"使う", pos:"動詞" },
+  { g:2, u:2, en:"bring", jp:"持ってくる", pos:"動詞" },
+  { g:2, u:2, en:"important", jp:"重要な", pos:"形容詞" },
+  { g:2, u:3, en:"because", jp:"なぜなら〜だから", pos:"接続詞" },
+  { g:2, u:3, en:"when", jp:"〜するとき", pos:"接続詞" },
+  { g:2, u:3, en:"believe", jp:"信じる", pos:"動詞" },
+  { g:2, u:3, en:"weather", jp:"天気", pos:"名詞" },
+  // 中2 Unit 4-5
+  { g:2, u:4, en:"find", jp:"見つける", pos:"動詞" },
+  { g:2, u:4, en:"something", jp:"何か", pos:"代名詞" },
+  { g:2, u:4, en:"world", jp:"世界", pos:"名詞" },
+  { g:2, u:4, en:"dream", jp:"夢", pos:"名詞" },
+  { g:2, u:4, en:"difficult", jp:"難しい", pos:"形容詞" },
+  { g:2, u:5, en:"finish", jp:"終える", pos:"動詞" },
+  { g:2, u:5, en:"practice", jp:"練習する", pos:"動詞" },
+  { g:2, u:5, en:"answer", jp:"答える", pos:"動詞" },
+  { g:2, u:5, en:"show", jp:"見せる", pos:"動詞" },
+  { g:2, u:5, en:"teach", jp:"教える", pos:"動詞" },
+  // 中2 Unit 6-8
+  { g:2, u:6, en:"popular", jp:"人気のある", pos:"形容詞" },
+  { g:2, u:6, en:"interesting", jp:"興味深い・面白い", pos:"形容詞" },
+  { g:2, u:6, en:"mountain", jp:"山", pos:"名詞" },
+  { g:2, u:6, en:"river", jp:"川", pos:"名詞" },
+  { g:2, u:7, en:"language", jp:"言語", pos:"名詞" },
+  { g:2, u:7, en:"country", jp:"国・いなか", pos:"名詞" },
+  { g:2, u:7, en:"build", jp:"建てる", pos:"動詞" },
+  { g:2, u:7, en:"invite", jp:"招待する", pos:"動詞" },
+  { g:2, u:8, en:"culture", jp:"文化", pos:"名詞" },
+  { g:2, u:8, en:"history", jp:"歴史", pos:"名詞" },
+  { g:2, u:8, en:"foreign", jp:"外国の", pos:"形容詞" },
+
+  // 中3 Unit 1-3
+  { g:3, u:1, en:"already", jp:"すでに・もう", pos:"副詞" },
+  { g:3, u:1, en:"since", jp:"〜以来", pos:"前置詞" },
+  { g:3, u:1, en:"abroad", jp:"外国へ・海外に", pos:"副詞" },
+  { g:3, u:1, en:"experience", jp:"経験", pos:"名詞" },
+  { g:3, u:2, en:"necessary", jp:"必要な", pos:"形容詞" },
+  { g:3, u:2, en:"understand", jp:"理解する", pos:"動詞" },
+  { g:3, u:2, en:"advice", jp:"助言・アドバイス", pos:"名詞" },
+  { g:3, u:2, en:"protect", jp:"守る・保護する", pos:"動詞" },
+  { g:3, u:3, en:"festival", jp:"祭り", pos:"名詞" },
+  { g:3, u:3, en:"traditional", jp:"伝統的な", pos:"形容詞" },
+  { g:3, u:3, en:"island", jp:"島", pos:"名詞" },
+  // 中3 Unit 4-7
+  { g:3, u:4, en:"scientist", jp:"科学者", pos:"名詞" },
+  { g:3, u:4, en:"invent", jp:"発明する", pos:"動詞" },
+  { g:3, u:4, en:"machine", jp:"機械", pos:"名詞" },
+  { g:3, u:5, en:"wonder", jp:"〜かなと思う", pos:"動詞" },
+  { g:3, u:5, en:"reason", jp:"理由", pos:"名詞" },
+  { g:3, u:5, en:"problem", jp:"問題", pos:"名詞" },
+  { g:3, u:6, en:"environment", jp:"環境", pos:"名詞" },
+  { g:3, u:6, en:"peace", jp:"平和", pos:"名詞" },
+  { g:3, u:7, en:"communicate", jp:"意思を伝える・交流する", pos:"動詞" },
+  { g:3, u:7, en:"message", jp:"伝言・メッセージ", pos:"名詞" },
+  { g:3, u:7, en:"introduce", jp:"紹介する", pos:"動詞" }
+];
+
+// ============================================================================
+// 文法4択問題データベース（各学年・ユニットごとに豊富なバリエーションを収録）
+// ============================================================================
+const GRAMMAR_DB = [
+  // ----- 中学1年 -----
+  { g:1, u:1, jp:"私は毎日英語を勉強します。", tag:"一般動詞", en:"I ( ) English every day.", choices:["study","studies","am study","studying"], ans:0 },
+  { g:1, u:1, jp:"あなたは中学生ですか。", tag:"be動詞", en:"( ) you a junior high school student?", choices:["Do","Are","Is","Am"], ans:1 },
+  { g:1, u:1, jp:"私はテニスをしません。", tag:"一般動詞の否定文", en:"I ( ) play tennis.", choices:["am not","not","don't","isn't"], ans:2 },
+  { g:1, u:1, jp:"ケンは私の親友です。", tag:"be動詞", en:"Ken ( ) my best friend.", choices:["am","are","do","is"], ans:3 },
+  { g:1, u:2, jp:"あなたは放課後何をしますか。", tag:"疑問詞 What", en:"( ) do you do after school?", choices:["Who","What","How","Are"], ans:1 },
+  { g:1, u:2, jp:"私は2匹の犬を飼っています。", tag:"名詞の複数形", en:"I have two ( ).", choices:["dog","dogs","a dog","doges"], ans:1 },
+  { g:1, u:2, jp:"あの背の高い少年はだれですか。", tag:"疑問詞 Who", en:"( ) is that tall boy?", choices:["What","How","Who","Do"], ans:2 },
+  { g:1, u:3, jp:"ユミは毎日ピアノを弾きます。", tag:"三単現のs", en:"Yumi ( ) the piano every day.", choices:["play","playing","plays","is play"], ans:2 },
+  { g:1, u:3, jp:"彼は朝食を食べません。", tag:"三単現の否定文", en:"He ( ) eat breakfast.", choices:["don't","isn't","doesn't","not"], ans:2 },
+  { g:1, u:3, jp:"あなたの兄は東京に住んでいますか。", tag:"三単現の疑問文", en:"( ) your brother live in Tokyo?", choices:["Do","Is","Are","Does"], ans:3 },
+  { g:1, u:4, jp:"あなたはどこ出身ですか。", tag:"疑問詞 Where", en:"( ) are you from?", choices:["When","Where","What","Which"], ans:1 },
+  { g:1, u:4, jp:"あなたの誕生日はいつですか。", tag:"疑問詞 When", en:"( ) is your birthday?", choices:["Where","Who","When","How"], ans:2 },
+  { g:1, u:4, jp:"これはだれのカバンですか。", tag:"疑問詞 Whose", en:"( ) bag is this?", choices:["Who","Whose","Where","When"], ans:1 },
+  { g:1, u:5, jp:"あなたは上手に泳ぐことができますか。", tag:"助動詞 can", en:"Can you ( ) well?", choices:["swims","swimming","swam","swim"], ans:3 },
+  { g:1, u:5, jp:"ここで写真を撮ってはいけません。", tag:"禁止の命令文", en:"( ) take pictures here.", choices:["Not","No","Don't","Doesn't"], ans:2 },
+  { g:1, u:5, jp:"私の母は車を運転できません。", tag:"助動詞 can", en:"My mother ( ) drive a car.", choices:["can't","doesn't can","isn't","don't"], ans:0 },
+  { g:1, u:6, jp:"ケンは今、自分の部屋を掃除しています。", tag:"現在進行形", en:"Ken is ( ) his room now.", choices:["clean","cleans","cleaning","cleaned"], ans:2 },
+  { g:1, u:6, jp:"あなたたちは今何をしていますか。", tag:"現在進行形", en:"What ( ) you doing now?", choices:["do","are","is","can"], ans:1 },
+  { g:1, u:6, jp:"彼女は今本を読んでいません。", tag:"現在進行形", en:"She ( ) reading a book now.", choices:["doesn't","don't","can't","isn't"], ans:3 },
+  { g:1, u:7, jp:"私は昨日、図書館へ行きました。", tag:"一般動詞の過去形", en:"I ( ) to the library yesterday.", choices:["go","goes","went","going"], ans:2 },
+  { g:1, u:7, jp:"あなたは先週の日曜日、サッカーをしましたか。", tag:"過去形の疑問文", en:"( ) you play soccer last Sunday?", choices:["Do","Did","Were","Are"], ans:1 },
+  { g:1, u:7, jp:"私たちは昨日テレビを見ませんでした。", tag:"過去形の否定文", en:"We ( ) watch TV yesterday.", choices:["didn't","don't","weren't","wasn't"], ans:0 },
+  { g:1, u:8, jp:"私は昨日とても忙しかったです。", tag:"be動詞の過去形", en:"I ( ) very busy yesterday.", choices:["am","were","was","did"], ans:2 },
+  { g:1, u:8, jp:"彼らは昨日公園にいませんでした。", tag:"be動詞の過去形", en:"They ( ) in the park yesterday.", choices:["wasn't","didn't","aren't","weren't"], ans:3 },
+
+  // ----- 中学2年 -----
+  { g:2, u:1, jp:"私は明日、友達とサッカーをする予定です。", tag:"未来形", en:"I ( ) soccer with my friends tomorrow.", choices:["play","played","am going to play","plays"], ans:2 },
+  { g:2, u:1, jp:"今日の午後は雨が降るでしょう。", tag:"未来形", en:"It ( ) rain this afternoon.", choices:["will","is","was","goes"], ans:0 },
+  { g:2, u:1, jp:"あなたは今週末、何をする予定ですか。", tag:"未来形", en:"What are you going ( ) this weekend?", choices:["do","doing","to do","did"], ans:2 },
+  { g:2, u:2, jp:"あなたは毎日英語を勉強すべきです。", tag:"助動詞 should", en:"You ( ) study English every day.", choices:["should","are","have","does"], ans:0 },
+  { g:2, u:2, jp:"彼は早く起きなければなりません。", tag:"助動詞 have to", en:"He ( ) get up early.", choices:["have to","has to","must to","is to"], ans:1 },
+  { g:2, u:2, jp:"ここで写真を撮ってもいいですか。", tag:"助動詞 May", en:"( ) I take pictures here?", choices:["Must","Will","May","Should"], ans:2 },
+  { g:2, u:3, jp:"私は彼女が素晴らしい歌手だと思います。", tag:"接続詞 that", en:"I think ( ) she is a wonderful singer.", choices:["that","if","when","because"], ans:0 },
+  { g:2, u:3, jp:"もし明日晴れなら、私たちは公園へ行きます。", tag:"接続詞 if", en:"( ) it is sunny tomorrow, we will go to the park.", choices:["That","If","Because","So"], ans:1 },
+  { g:2, u:3, jp:"私は疲れていたので早く寝ました。", tag:"接続詞 because", en:"I went to bed early ( ) I was tired.", choices:["if","when","that","because"], ans:3 },
+  { g:2, u:4, jp:"私の夢は世界中を旅行することです。", tag:"不定詞", en:"My dream is ( ) around the world.", choices:["travel","to travel","traveled","travels"], ans:1 },
+  { g:2, u:4, jp:"ケンは英語を勉強するために図書館へ行きました。", tag:"不定詞", en:"Ken went to the library ( ) English.", choices:["study","studied","studying","to study"], ans:3 },
+  { g:2, u:4, jp:"私は何か温かい飲み物が欲しいです。", tag:"不定詞", en:"I want something hot ( ).", choices:["to drink","drink","drank","drinking"], ans:0 },
+  { g:2, u:5, jp:"私は昨日、その本を読み終えました。", tag:"動名詞", en:"I finished ( ) the book yesterday.", choices:["read","to read","reading","reads"], ans:2 },
+  { g:2, u:5, jp:"音楽を聴くことは楽しいです。", tag:"動名詞", en:"( ) to music is fun.", choices:["Listen","Listening","Listened","Listens"], ans:1 },
+  { g:2, u:5, jp:"母は私に新しい時計を買ってくれました。", tag:"give/buy 人 もの", en:"My mother bought ( ) a new watch.", choices:["me","I","my","mine"], ans:0 },
+  { g:2, u:6, jp:"この本はあの本よりも面白いです。", tag:"比較級", en:"This book is ( ) interesting than that one.", choices:["most","more","as","better"], ans:1 },
+  { g:2, u:6, jp:"富士山は日本で一番高い山です。", tag:"最上級", en:"Mt. Fuji is the ( ) mountain in Japan.", choices:["high","higher","highest","most high"], ans:2 },
+  { g:2, u:6, jp:"ケンはトムと同じくらい背が高いです。", tag:"原級比較", en:"Ken is as ( ) as Tom.", choices:["tall","taller","tallest","more tall"], ans:0 },
+  { g:2, u:7, jp:"英語は世界中の多くの人々によって話されています。", tag:"受け身", en:"English is ( ) by many people around the world.", choices:["speak","spoke","speaking","spoken"], ans:3 },
+  { g:2, u:7, jp:"このお寺は500年前に建てられました。", tag:"受け身(過去)", en:"This temple ( ) built 500 years ago.", choices:["is","was","were","did"], ans:1 },
+  { g:2, u:8, jp:"その知らせを聞いて私はとても嬉しかったです。", tag:"不定詞(感情の原因)", en:"I was very happy ( ) the news.", choices:["hear","heard","to hear","hearing"], ans:2 },
+
+  // ----- 中学3年 -----
+  { g:3, u:1, jp:"私は2年間ずっと鹿児島に住んでいます。", tag:"現在完了(継続)", en:"I ( ) in Kagoshima for two years.", choices:["live","lived","have lived","am living"], ans:2 },
+  { g:3, u:1, jp:"あなたは今までに外国へ行ったことがありますか。", tag:"現在完了(経験)", en:"Have you ever ( ) abroad?", choices:["gone","been","went","go"], ans:1 },
+  { g:3, u:1, jp:"私はちょうど宿題を終えたところです。", tag:"現在完了(完了)", en:"I have ( ) finished my homework.", choices:["yet","ever","since","just"], ans:3 },
+  { g:3, u:2, jp:"英語でスピーチをすることは簡単ではありません。", tag:"形式主語 It is ... to", en:"It is not easy ( ) a speech in English.", choices:["make","to make","made","making"], ans:1 },
+  { g:3, u:2, jp:"彼はそのコンピューターの使い方を知っています。", tag:"疑問詞 + to不定詞", en:"He knows how ( ) the computer.", choices:["use","using","to use","used"], ans:2 },
+  { g:3, u:2, jp:"先生は私たちに静かにするように言いました。", tag:"tell 人 to ～", en:"The teacher told us ( ) quiet.", choices:["be","to be","being","been"], ans:1 },
+  { g:3, u:3, jp:"あそこで走っている少年は私の弟です。", tag:"現在分詞の修飾", en:"The boy ( ) over there is my brother.", choices:["run","ran","running","to run"], ans:2 },
+  { g:3, u:3, jp:"これは日本語で書かれた本です。", tag:"過去分詞の修飾", en:"This is a book ( ) in Japanese.", choices:["wrote","writing","writes","written"], ans:3 },
+  { g:3, u:3, jp:"公園で本を読んでいる少女を知っていますか。", tag:"現在分詞の修飾", en:"Do you know the girl ( ) a book in the park?", choices:["reading","read","reads","to read"], ans:0 },
+  { g:3, u:4, jp:"私にはカナダに住んでいる叔父がいます。", tag:"関係代名詞 who", en:"I have an uncle ( ) lives in Canada.", choices:["which","who","what","whose"], ans:1 },
+  { g:3, u:4, jp:"あれは昨日父が作ったケーキです。", tag:"関係代名詞 which", en:"That is the cake ( ) my father made yesterday.", choices:["who","where","which","when"], ans:2 },
+  { g:3, u:4, jp:"私が一番好きな教科は英語です。", tag:"関係代名詞の省略", en:"The subject ( ) I like the best is English.", choices:["who","what","where","that"], ans:3 },
+  { g:3, u:5, jp:"駅がどこにあるか教えてくれませんか。", tag:"間接疑問文", en:"Could you tell me ( )?", choices:["where is the station","where the station is","is where the station","the station is where"], ans:1 },
+  { g:3, u:5, jp:"彼がいつ日本に来るか私は知りません。", tag:"間接疑問文", en:"I don't know ( ) he will come to Japan.", choices:["when","what","who","which"], ans:0 },
+  { g:3, u:6, jp:"もし私が鳥なら、あなたのところへ飛んでいけるのに。", tag:"仮定法過去", en:"If I ( ) a bird, I could fly to you.", choices:["am","was","were","be"], ans:2 },
+  { g:3, u:6, jp:"もっと時間があればいいのになあ。", tag:"I wish + 仮定法", en:"I wish I ( ) more time.", choices:["have","had","has","having"], ans:1 },
+  { g:3, u:7, jp:"私たちは環境を守るために何ができるでしょうか。", tag:"入試基礎総合", en:"What can we do ( ) the environment?", choices:["protect","protected","protecting","to protect"], ans:3 }
+];
+
+// ============================================================================
+// 長文読解データベース（鹿児島県公立高校入試レベル：スピーチ・会話・メール・調査発表）
+// 各長文に Q1(○×2問), Q2(4択), Q3(4択), Q4(日本語記述穴埋め) の4問を完全装備
+// ============================================================================
+const READING_DB = [
+  // ----- 中学1年向け -----
+  {
+    g: 1, u: 4,
+    inst: "次のスピーチ原稿を読み、あとの問い（Q1〜Q4）に答えなさい。",
+    paragraphs: [
+      "Hello, everyone. My name is Mika. I am from Kagoshima. I am a junior high school student. I like music very much, and I play the piano every day.",
+      "I have one brother, Ken. He is ten years old. He likes sports. He plays soccer with his friends after school. On Sundays, we often go to the library together. Thank you."
+    ],
+    q1Title: "Q1. 本文の内容と合っているものには○、間違っているものには×を書きなさい。",
+    q1Items: [
+      { text: "(1) ミカは鹿児島出身の中学生で、毎日ピアノを弾いている。", ans: "○" },
+      { text: "(2) 弟のケンは10歳で、放課後は毎日図書館へ行っている。", ans: "×" }
+    ],
+    q2: {
+      q: "Q2. ミカとケンは日曜日にどこへよく一緒に行きますか。",
+      choices: ["ア. 公園", "イ. 学校", "ウ. 図書館", "エ. 駅"],
+      ans: "ウ"
+    },
+    q3: {
+      q: "Q3. 弟のケンが放課後に友達としているスポーツは何ですか。",
+      choices: ["ア. 野球", "イ. テニス", "ウ. 水泳", "エ. サッカー"],
+      ans: "エ"
+    },
+    q4: {
+      q: "Q4. ミカがとても好きなものは何ですか。日本語で答えなさい。",
+      prefix: "「（",
+      suffix: "）」",
+      ans: "音楽"
+    }
+  },
+  {
+    g: 1, u: 7,
+    inst: "次の日記文を読み、あとの問い（Q1〜Q4）に答えなさい。",
+    paragraphs: [
+      "Yesterday was Sunday. It was very sunny. I got up at seven in the morning. After breakfast, I visited my grandmother's house with my mother. My grandmother lives near the sea.",
+      "We ate fresh fish for lunch. It was very delicious. In the afternoon, I walked on the beach and took many pictures. I came home at six. I had a great time yesterday."
+    ],
+    q1Title: "Q1. 本文の内容と合っているものには○、間違っているものには×を書きなさい。",
+    q1Items: [
+      { text: "(1) 昨日は日曜日で、とても天気がよかった。", ans: "○" },
+      { text: "(2) 「私」は一人で祖母の家を訪れ、昼食にカレーを食べた。", ans: "×" }
+    ],
+    q2: {
+      q: "Q2. 「私」のおばあさんの家はどこにありますか。",
+      choices: ["ア. 駅の近く", "イ. 海の近く", "ウ. 学校の近く", "エ. 図書館の近く"],
+      ans: "イ"
+    },
+    q3: {
+      q: "Q3. 「私」が午後にしたことは何ですか。",
+      choices: ["ア. 海辺を歩いて写真をたくさん撮った。", "イ. 友達とサッカーをした。", "ウ. 図書館で本を読んだ。", "エ. 夕食を作った。"],
+      ans: "ア"
+    },
+    q4: {
+      q: "Q4. 「私」は何時に家に帰ってきましたか。",
+      prefix: "「（",
+      suffix: "）」",
+      ans: "6時（午後6時）"
+    }
+  },
+
+  // ----- 中学2年向け（添付プリントのスタイルを完全踏襲＋複数バリエーション） -----
+  {
+    g: 2, u: 4,
+    inst: "アンケート発表の原稿を読み、あとの問い（Q1〜Q4）に答えなさい。",
+    paragraphs: [
+      "Hello, everyone. I am Eddy. Last week, our group conducted a survey about \"Favorite Seasons and Activities\" in our class. We asked thirty students two questions.",
+      "First, we asked, \"Which season do you like the best?\" Look at this graph. Seventeen students answered that they like summer the best. They enjoy swimming and going to the beach. Winter was the second most popular season. Eight students answered that they like winter because they can enjoy skiing or snowboarding.",
+      "Second, we asked, \"What do you want to do during the next vacation?\" Sixteen students said they are going to visit their grandparents or go on a trip with their families. Five students answered that they want to study English or read many books to prepare for the future. In conclusion, most students in our class like summer best and are planning to enjoy their time with family or travel during the next vacation. Thank you for listening."
+    ],
+    q1Title: "Q1. 本文の内容と合っているものには○、間違っているものには×を書きなさい。",
+    q1Items: [
+      { text: "(1) エディたちのグループは、クラスの30人の生徒にアンケート調査を行った。", ans: "○" },
+      { text: "(2) 一番人気があった季節は冬で、17人の生徒が冬が好きだと答えた。", ans: "×" }
+    ],
+    q2: {
+      q: "Q2. 生徒たちが冬を好きな理由として本文に書かれているものはどれですか。",
+      choices: ["ア. 夏休みに旅行に行けるから。", "イ. スキーやスノーボードを楽しめるから。", "ウ. 図書館で多くの本を読めるから。", "エ. 友達とサッカーができるから。"],
+      ans: "イ"
+    },
+    q3: {
+      q: "Q3. 次の休みに「家族と旅行に行ったり祖父母を訪ねる予定」と答えた生徒は何人ですか。",
+      choices: ["ア. 5人", "イ. 8人", "ウ. 16人", "エ. 17人"],
+      ans: "ウ"
+    },
+    q4: {
+      q: "Q4. 5人の生徒が次の休みに勉強したり本を読みたいと考えている目的(理由)は何ですか。",
+      prefix: "「（",
+      suffix: "）のため。」",
+      ans: "将来に備える（将来の準備をする）"
+    }
+  },
+  {
+    g: 2, u: 7,
+    inst: "次の留学生と生徒の対話文を読み、あとの問い（Q1〜Q4）に答えなさい。",
+    paragraphs: [
+      "Ken: Hi, Kate. How is your life in Kagoshima?",
+      "Kate: It's wonderful! People here are very kind to me. Last weekend, I visited Sakurajima with my host family. It was more exciting than I thought.",
+      "Ken: I'm glad to hear that. What did you enjoy the most there?",
+      "Kate: I enjoyed soaking my feet in the footbath while looking at the sea. Also, I ate some local food. Everything was delicious. Next month, I want to learn how to make Japanese sweets because my family in Australia loves them."
+    ],
+    q1Title: "Q1. 本文の内容と合っているものには○、間違っているものには×を書きなさい。",
+    q1Items: [
+      { text: "(1) ケイトは先週末、ホストファミリーと一緒に桜島を訪れた。", ans: "○" },
+      { text: "(2) ケイトは桜島で海を見ながら泳ぐことを一番楽しんだ。", ans: "×" }
+    ],
+    q2: {
+      q: "Q2. ケイトは鹿児島での生活についてどのように言っていますか。",
+      choices: ["ア. とても忙しくて大変だ。", "イ. 素晴らしく、人々がとても親切だ。", "ウ. 食べ物が少し辛い。", "エ. 友達がまだいなくて寂しい。"],
+      ans: "イ"
+    },
+    q3: {
+      q: "Q3. ケイトが来月習いたいと思っていることは何ですか。",
+      choices: ["ア. 日本語の書き方", "イ. 着物の着方", "ウ. 和菓子（日本の甘いお菓子）の作り方", "エ. 三味線の弾き方"],
+      ans: "ウ"
+    },
+    q4: {
+      q: "Q4. ケイトが来月それを習いたいと思っている理由は何ですか。",
+      prefix: "「オーストラリアにいる（",
+      suffix: "）から。」",
+      ans: "家族がそれら（日本の甘いお菓子）を大好きだ"
+    }
+  },
+
+  // ----- 中学3年向け（鹿児島県高校入試 基礎〜標準対策） -----
+  {
+    g: 3, u: 4,
+    inst: "次の英語スピーチを読み、あとの問い（Q1〜Q4）に答えなさい。",
+    paragraphs: [
+      "Today, I want to talk about a traditional craft which is made in Kagoshima. Have you ever seen Oshima-tsumugi? It is a famous silk kimono that has a history of over 1,300 years. It is light, warm, and very strong.",
+      "Making one Oshima-tsumugi takes a very long time. Many skilled workers work together through more than thirty steps. For example, they dye the threads using mud from the island of Amami Oshima. This special method gives the cloth its deep black color.",
+      "Nowadays, some young designers are making bags and accessories using Oshima-tsumugi so that more people can enjoy it in their daily lives. I hope this wonderful tradition will be passed down to future generations."
+    ],
+    q1Title: "Q1. 本文の内容と合っているものには○、間違っているものには×を書きなさい。",
+    q1Items: [
+      { text: "(1) 大島紬は1,300年以上の歴史を持つ、軽くて丈夫な絹の着物である。", ans: "○" },
+      { text: "(2) 1反の大島紬は、1人の職人がたった3つの工程で短期間に作り上げる。", ans: "×" }
+    ],
+    q2: {
+      q: "Q2. 大島紬の糸に深い黒色を与えるために使われているものは何ですか。",
+      choices: ["ア. 桜島の火山灰", "イ. 奄美大島の泥", "ウ. 海の塩水", "エ. 山の木の葉"],
+      ans: "イ"
+    },
+    q3: {
+      q: "Q3. 最近、若いデザイナーたちが大島紬を使って作っているものは何ですか。",
+      choices: ["ア. 靴や帽子", "イ. 家具や食器", "ウ. カバンやアクセサリー", "エ. 本やノート"],
+      ans: "ウ"
+    },
+    q4: {
+      q: "Q4. 若いデザイナーたちがそのような製品を作っている目的は何ですか。",
+      prefix: "「より多くの人々が（",
+      suffix: "）ようにするため。」",
+      ans: "日常生活の中でそれ（大島紬）を楽しめる"
+    }
+  },
+  {
+    g: 3, u: 7,
+    inst: "次の掲示文とメールを読み、あとの問い（Q1〜Q4）に答えなさい。",
+    paragraphs: [
+      "Hello, Yuki. I found an interesting poster at the city library yesterday. There will be an \"International Exchange Day\" at the community center next Saturday from 10:00 a.m. to 3:00 p.m. Students who want to practice speaking English can talk with visitors from five different countries.",
+      "To join the event, we need to send an email by this Wednesday. There is no fee for junior high school students, though adults have to pay 500 yen. I remember you said, \"I wish I could speak English better.\" Why don't we go there together? Please let me know what you think by tomorrow evening. — Your friend, Ken"
+    ],
+    q1Title: "Q1. 本文の内容と合っているものには○、間違っているものには×を書きなさい。",
+    q1Items: [
+      { text: "(1) 国際交流デーは来週の土曜日に図書館で開かれる。", ans: "×" },
+      { text: "(2) このイベントに参加するには、今週の水曜日までにメールを送る必要がある。", ans: "○" }
+    ],
+    q2: {
+      q: "Q2. 中学生がこのイベントに参加する場合の参加費はいくらですか。",
+      choices: ["ア. 無料（0円）", "イ. 100円", "ウ. 300円", "エ. 500円"],
+      ans: "ア"
+    },
+    q3: {
+      q: "Q3. ケンがこのイベントにユキを誘った理由として最も適切なものはどれですか。",
+      choices: ["ア. ユキが図書館で働いているから。", "イ. ユキが「もっと上手に英語を話せたらいいのに」と言っていたから。", "ウ. ユキが5か国語を話せるから。", "エ. ユキがポスターを作ったから。"],
+      ans: "イ"
+    },
+    q4: {
+      q: "Q4. ケンはユキにいつまでに返事をほしいと言っていますか。",
+      prefix: "「（",
+      suffix: "）までに。」",
+      ans: "明日の夕方（明日の晩）"
+    }
+  }
+];
+
+// 状態管理
+let customVocabList = [];
+let currentTest = {
+  vocab: [],
+  grammar: [],
+  reading: null
+};
+
+// 初期化
+window.onload = () => {
+  onGradeChange();
+};
+
+function onGradeChange() {
+  const grade = parseInt(document.getElementById("gradeSelect").value, 10);
+  const unitSelect = document.getElementById("unitSelect");
+  unitSelect.innerHTML = "";
+  UNITS[grade].forEach((item, idx) => {
+    const opt = document.createElement("option");
+    opt.value = item.u;
+    opt.textContent = item.name;
+    if (idx === UNITS[grade].length - 1) opt.selected = true;
+    unitSelect.appendChild(opt);
+  });
+  updateTitle();
+  generateTest();
+}
+
+function updateTitle() {
+  const custom = document.getElementById("customTitle").value.trim();
+  const grade = document.getElementById("gradeSelect").value;
+  const gradeZen = grade === "1" ? "１" : grade === "2" ? "２" : "３";
+  document.getElementById("printTitle").textContent = custom || `中学${gradeZen}年 英語 確認テスト`;
+}
+
+function toggleCustomDrawer() {
+  document.getElementById("customDrawer").classList.toggle("open");
+}
+
+function saveCustomVocab() {
+  const raw = document.getElementById("customVocabInput").value.trim();
+  customVocabList = [];
+  if (raw) {
+    const lines = raw.split(/\r?\n/);
+    lines.forEach(line => {
+      const parts = line.split(/[,，\t]/).map(s => s.trim());
+      if (parts.length >= 2 && parts[0] && parts[1]) {
+        customVocabList.push({
+          g: 1, u: 1,
+          en: parts[0],
+          jp: parts[1],
+          pos: parts[2] || "重要語"
+        });
+      }
+    });
+  }
+  document.getElementById("customStatus").textContent = `${customVocabList.length}語の独自単語をセットしました！`;
+  generateTest();
+}
+
+function toggleAnswers() {
+  document.body.classList.toggle("show-answers");
+  const isOn = document.body.classList.contains("show-answers");
+  const btn = document.getElementById("btnToggleAns");
+  btn.classList.toggle("active", isOn);
+  btn.textContent = isOn ? "🔴 解答表示：ON（赤字印刷中）" : "🔴 解答表示：OFF";
+}
+
+function shuffle(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+// 既習範囲判定（(item.g < selG) または (item.g === selG && item.u <= selU)）
+function isLearned(item, selG, selU) {
+  if (item.g < selG) return true;
+  if (item.g === selG && item.u <= selU) return true;
+  return false;
+}
+
+// テスト生成メイン処理
+function generateTest() {
+  const selG = parseInt(document.getElementById("gradeSelect").value, 10);
+  const selU = parseInt(document.getElementById("unitSelect").value, 10);
+  const mode = document.getElementById("scopeMode").value;
+
+  // 1. 単語10問の抽出（未習単語は絶対に除外）
+  let learnedVocab = VOCAB_DB.filter(v => isLearned(v, selG, selU));
+  let priorityVocab = learnedVocab.filter(v => v.g === selG && v.u <= selU);
+  let selectedVocab = [...customVocabList];
+
+  if (mode === "focused" && priorityVocab.length >= 6) {
+    selectedVocab = selectedVocab.concat(shuffle(priorityVocab));
+    const rest = learnedVocab.filter(v => !selectedVocab.includes(v));
+    selectedVocab = selectedVocab.concat(shuffle(rest));
+  } else {
+    // 選択学年を多めに入れつつ既習からバランス良く10問
+    const sameGrade = shuffle(learnedVocab.filter(v => v.g === selG));
+    const lowerGrade = shuffle(learnedVocab.filter(v => v.g < selG));
+    selectedVocab = selectedVocab.concat(sameGrade, lowerGrade);
+  }
+  currentTest.vocab = shuffle(selectedVocab.slice(0, 10));
+
+  // 2. 文法10問の抽出（ア〜エ4択・未習文法は絶対に除外）
+  let learnedGrammar = GRAMMAR_DB.filter(q => isLearned(q, selG, selU));
+  let selectedGrammar = [];
+  if (mode === "focused") {
+    const exactUnit = shuffle(learnedGrammar.filter(q => q.g === selG && q.u === selU));
+    const sameGrade = shuffle(learnedGrammar.filter(q => q.g === selG && q.u < selU));
+    const lowerGrade = shuffle(learnedGrammar.filter(q => q.g < selG));
+    selectedGrammar = [...exactUnit, ...sameGrade, ...lowerGrade].slice(0, 10);
+  } else {
+    const sameGrade = shuffle(learnedGrammar.filter(q => q.g === selG));
+    const lowerGrade = shuffle(learnedGrammar.filter(q => q.g < selG));
+    selectedGrammar = [...sameGrade, ...lowerGrade].slice(0, 10);
+  }
+  // ユニット順〜適度な並びに整える
+  currentTest.grammar = shuffle(selectedGrammar);
+
+  // 3. 長文1題（Q1〜Q4）の抽出（未習範囲を含まない長文を選択）
+  let learnedReading = READING_DB.filter(r => isLearned(r, selG, selU));
+  const sameGradeReading = learnedReading.filter(r => r.g === selG);
+  const poolReading = sameGradeReading.length > 0 ? sameGradeReading : learnedReading;
+  currentTest.reading = shuffle(poolReading)[0];
+
+  renderTest();
+}
+
+// 単語のヒント文字列生成（例: should -> ( s _ _ _ _ d )）
+function formatVocabHint(word, mode) {
+  if (mode === "off") {
+    return `(       )`;
+  }
+  if (mode === "first") {
+    return `( ${word[0]} ＿＿＿＿＿＿ )`;
+  }
+  if (word.length <= 2) {
+    return `( ${word[0]} _ )`;
+  }
+  const first = word[0];
+  const last = word[word.length - 1];
+  const middle = Array(word.length - 2).fill("_").join(" ");
+  return `( ${first} ${middle} ${last} )`;
+}
+
+// 画面描画
+function renderTest() {
+  const hintMode = document.getElementById("hintMode").value;
+  const kanaLabels = ["ア", "イ", "ウ", "エ"];
+
+  // --- 第1問 単語テーブル描画（左列(1)〜(5)、右列(6)〜(10)の2列5行） ---
+  const vocabTable = document.getElementById("vocabTable");
+  vocabTable.innerHTML = "";
+  for (let row = 0; row < 5; row++) {
+    const leftItem = currentTest.vocab[row];
+    const rightItem = currentTest.vocab[row + 5];
+    const tr = document.createElement("tr");
+
+    tr.innerHTML = `
+      <td class="vocab-jp-cell">
+        (${row + 1}) ${leftItem ? leftItem.jp : ""}
+        <span class="vocab-pos">(${leftItem ? leftItem.pos : ""})</span>
+      </td>
+      <td class="vocab-ans-cell">
+        <span class="vocab-hint">${leftItem ? formatVocabHint(leftItem.en, hintMode) : ""}</span>
+        <span class="vocab-answer-text">${leftItem ? leftItem.en : ""}</span>
+      </td>
+      <td class="vocab-jp-cell">
+        (${row + 6}) ${rightItem ? rightItem.jp : ""}
+        <span class="vocab-pos">(${rightItem ? rightItem.pos : ""})</span>
+      </td>
+      <td class="vocab-ans-cell">
+        <span class="vocab-hint">${rightItem ? formatVocabHint(rightItem.en, hintMode) : ""}</span>
+        <span class="vocab-answer-text">${rightItem ? rightItem.en : ""}</span>
+      </td>
+    `;
+    vocabTable.appendChild(tr);
+  }
+
+  // --- 第2問 文法描画（表面: (1)〜(6)、裏面: (7)〜(10)） ---
+  const gFront = document.getElementById("grammarFront");
+  const gBack = document.getElementById("grammarBack");
+  gFront.innerHTML = "";
+  gBack.innerHTML = "";
+
+  currentTest.grammar.forEach((item, idx) => {
+    const num = idx + 1;
+    const ansKana = kanaLabels[item.ans];
+    const choicesHtml = item.choices
+      .map((c, cIdx) => `<span>${kanaLabels[cIdx]}．<i>${c}</i></span>`)
+      .join("");
+
+    const div = document.createElement("div");
+    div.className = "grammar-item";
+    div.innerHTML = `
+      <div class="grammar-jp">(${num}) ${item.jp}<span class="grammar-tag">【${item.tag}】</span></div>
+      <div class="grammar-en">${item.en.replace("( )", "(  )")}</div>
+      <div class="grammar-choices-row">
+        <div class="choices-wrap">${choicesHtml}</div>
+        <div class="answer-bracket">｛ <span class="ans-red">${ansKana}</span> ｝</div>
+      </div>
+    `;
+
+    if (idx < 6) {
+      gFront.appendChild(div);
+    } else {
+      gBack.appendChild(div);
+    }
+  });
+
+  // --- 第3問 長文読解描画 ---
+  const r = currentTest.reading;
+  if (r) {
+    document.getElementById("readingInst").textContent = r.inst;
+    document.getElementById("readingPassage").innerHTML = r.paragraphs
+      .map(p => `<p>${p}</p>`)
+      .join("");
+
+    const rqWrap = document.getElementById("readingQuestions");
+    rqWrap.innerHTML = `
+      <div class="rq-block">
+        <div class="rq-title">${r.q1Title}</div>
+        ${r.q1Items.map(sub => `
+          <div class="rq-sub">
+            <span>${sub.text}</span>
+            <span>（ <span class="ans-red">${sub.ans}</span> ）</span>
+          </div>
+        `).join("")}
+      </div>
+
+      <div class="rq-block">
+        <div class="rq-title">${r.q2.q}</div>
+        <div class="rq-choices-line">
+          <div class="rq-choices">
+            ${r.q2.choices.map(c => `<span>${c}</span>`).join("")}
+          </div>
+          <span>【記号： <span class="ans-red">${r.q2.ans}</span> 】</span>
+        </div>
+      </div>
+
+      <div class="rq-block">
+        <div class="rq-title">${r.q3.q}</div>
+        <div class="rq-choices-line">
+          <div class="rq-choices">
+            ${r.q3.choices.map(c => `<span>${c}</span>`).join("")}
+          </div>
+          <span>【記号： <span class="ans-red">${r.q3.ans}</span> 】</span>
+        </div>
+      </div>
+
+      <div class="rq-block">
+        <div class="rq-title">${r.q4.q}</div>
+        <div style="padding-left:16px; margin-top:3px;">
+          ${r.q4.prefix}    <span class="ans-red">${r.q4.ans}</span>    ${r.q4.suffix}
+        </div>
+      </div>
+    `;
+  }
+}
+</script>
+</body>
+</html>
